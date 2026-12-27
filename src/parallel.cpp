@@ -1,6 +1,7 @@
 #include <thread>
 #include <vector>
 #include <functional>
+#include <atomic>
 #include "parallel.hpp"
 
 // Parallelizes work into chunks that each thread can compute
@@ -34,4 +35,35 @@ void parallel_chunks(int n, int num_threads, const std::function<void(int, int)>
 
     for (auto& t : threads)
         t.join();
+}
+
+void parallel_dynamic(int n, int num_threads, int grain, const std::function<void(int, int)>& f) {
+
+    // in special case
+    if (n == 0) return;
+    if (n < num_threads) num_threads = n;
+
+    // partition jobs into grains
+    std::vector<int> jobs;
+    for (int j = 0; j < n; j += grain) jobs.push_back(j);
+    jobs.push_back(n);
+    int n_jobs = jobs.size()-1;
+
+    // atomic next to avoid data races
+    std::atomic<int> next = 0;
+
+    // persistent worker works until work is finished
+    auto worker = [&]() {
+        while (true) {
+            int job_id = next++;
+            if (job_id > n_jobs) return;
+            f(jobs[job_id], jobs[job_id+1]);
+        }
+    };
+
+    std::vector<std::thread> threads;
+    for (int t = 0; t < num_threads; ++t)
+        threads.emplace_back(worker);
+
+    for (auto& t : threads) t.join();
 }

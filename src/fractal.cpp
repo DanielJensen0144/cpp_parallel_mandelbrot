@@ -9,7 +9,7 @@
 #include "parallel.hpp"
 
 // constant expressions (evaluated at compile-time)
-constexpr int W = 1200, H = 800, MAX_ITER = 1000, NUM_THREADS = 4;
+constexpr int W = 1200, H = 800, MAX_ITER = 1000, NUM_THREADS = 4, GRAIN_SIZE = 8;
 
 // How many steps until this pixel's point "escapes"? MAX_ITER means never.
 int escape_time(int px, int py) {
@@ -77,6 +77,22 @@ std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
     return std::vector<int>(hist.begin(), hist.end());
 }
 
+std::vector<int> grain_hist(const std::vector<int>& serial, int num_threads) {
+    std::vector<std::atomic<int>> hist(MAX_ITER+1);
+
+    std::function<void(int, int)> work = [&](int begin, int end) {
+        std::vector<int> local(MAX_ITER+1);
+        for (int i = begin; i < end; ++i)
+            ++local[serial[i]];
+
+        for (int i = 0; i < MAX_ITER+1; ++i)
+            hist[i] += local[i];
+    };
+
+    parallel_dynamic(W*H, num_threads, GRAIN_SIZE, work);
+    return std::vector<int>(hist.begin(), hist.end());
+}
+
 // histogram shades the picture so it becomes a little nicer-looking
 void save_histogram_pgm(const std::string& path,
                         const std::vector<int>& iters,
@@ -122,41 +138,53 @@ int main() {
     std::cout << std::fixed << std::setprecision(3);
 
     std::vector<int> serial(W * H);
-    double base = time_ms([&]() { render_rows(serial, 0, H); });
-    std::cout << "Rendering: " << base << " ms\n";
+    auto render = [&](int begin, int end) { render_rows(serial, begin, end); };
+
+    double chunks_ms = time_ms([&]() { parallel_chunks(H, 8, render); });
+    double dynamic_ms = time_ms([&]() { parallel_dynamic(H, 8, GRAIN_SIZE, render); });
+
+
+    std::cout << "Rendering  (chunks): " << chunks_ms << " ms\n";
+    std::cout << "Rendering (dynamic): " << dynamic_ms << " ms\n";
     save_pgm("fractal.pgm", serial);
 
     // histogram
-    std::vector<int> shist, mhist, ahist, phist;
-    double serial_ms = time_ms([&]() { shist = serial_hist(serial); });
-    double mutex_ms = time_ms([&]() { mhist = mutex_hist(serial, NUM_THREADS); });
-    double atomic_ms = time_ms([&]() { ahist = atomic_hist(serial, NUM_THREADS); });
-    double merge_ms = time_ms([&]() { phist = merge_hist(serial, NUM_THREADS); });
+    std::vector<int> phist = merge_hist(serial, NUM_THREADS);
 
-    // serial (safe)
-    std::cout << "Serial:   (time=" << serial_ms << "ms) ";
-    for (int i = 1; i < 1001; i += 50) std::cout << shist[i] << ' ';
+    // double serial_ms = time_ms([&]() { shist = serial_hist(serial); });
+    // double mutex_ms = time_ms([&]() { mhist = mutex_hist(serial, NUM_THREADS); });
+    // double atomic_ms = time_ms([&]() { ahist = atomic_hist(serial, NUM_THREADS); });
+    // double merge_ms = time_ms([&]() { phist = merge_hist(serial, NUM_THREADS); });
+    // double grain_ms = time_ms([&]() { ghist = grain_hist(serial, NUM_THREADS); });
 
-    // parallel (no lock, unsafe)
-    std::cout << "\nMutex : (time=" << mutex_ms << "ms) ";
-    for (int i = 1; i < 1001; i += 50) std::cout << mhist[i] << ' ';
+    // // serial (safe)
+    // std::cout << "Serial: (time=" << serial_ms << "ms) ";
+    // for (int i = 1; i < 1001; i += 50) std::cout << shist[i] << ' ';
 
-    // parallel (no lock, unsafe)
-    std::cout << "\nAtomic: (time=" << atomic_ms << "ms) ";
-    for (int i = 1; i < 1001; i += 50) std::cout << ahist[i] << ' ';
+    // // parallel (no lock, unsafe)
+    // std::cout << "\nMutex : (time=" << mutex_ms << "ms) ";
+    // for (int i = 1; i < 1001; i += 50) std::cout << mhist[i] << ' ';
 
-    // parallel (no lock, unsafe)
-    std::cout << "\nMerge : (time=" << merge_ms << "ms) ";
-    for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
-    std::cout << "\n\n";
+    // // parallel (no lock, unsafe)
+    // std::cout << "\nAtomic: (time=" << atomic_ms << "ms) ";
+    // for (int i = 1; i < 1001; i += 50) std::cout << ahist[i] << ' ';
 
-    std::cout << "Merge for different thread counts:\n";
-    for (int num_threads=1; num_threads <= 64; num_threads*=2) {
-        merge_ms = time_ms([&]() { phist = merge_hist(serial, num_threads); });
-        std::cout << "Merge (n=" << num_threads << "): (time=" << merge_ms << "ms) ";
-        for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
-        std::cout << '\n';
-    }
+    // // parallel (no lock, unsafe)
+    // std::cout << "\nMerge : (time=" << merge_ms << "ms) ";
+    // for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
+
+    // // parallel (no lock, unsafe) (grained)
+    // std::cout << "\nAtomic: (time=" << grain_ms << "ms) ";
+    // for (int i = 1; i < 1001; i += 50) std::cout << ghist[i] << ' ';
+    // std::cout << "\n\n";
+
+    // std::cout << "Merge for different thread counts:\n";
+    // for (int num_threads=1; num_threads <= 64; num_threads*=2) {
+    //     merge_ms = time_ms([&]() { phist = merge_hist(serial, num_threads); });
+    //     std::cout << "Merge (n=" << num_threads << "): (time=" << merge_ms << "ms) ";
+    //     for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
+    //     std::cout << '\n';
+    // }
 
     save_histogram_pgm("histogram.pgm", serial, phist);
 }

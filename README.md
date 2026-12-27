@@ -59,7 +59,7 @@ This section also served the secondary purpose of introducing me to a *constant 
 ### 3. Color The Histogram
 This section starts out by teaching about the *data race* between threads in `race.cpp`. Then solves it by introducing the `std::mutex` and `std::lock_guard` data types, which act as a key and locks respectively.
 
-### Key Lines
+##### Key Lines
 
 ```cpp
 int multiples = 0;
@@ -89,7 +89,7 @@ In this section, I learned about different ways of parallelizing the histogram c
 
 This section also produces `fractal.cpp`, but this time I modulized `parallel_chunks()` into a `parallel.hpp` header file and an implementation `parallel.cpp`.
 
-### Key Lines
+##### Key Lines
 
 ```cpp
 std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
@@ -112,4 +112,36 @@ std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
 This was by far the fastest version, as I had expected.
 
 ### 5. Balancing The Load
+This section explores *dynamic thread scheduling*, which is a technique to balance the load of each thread.
 
+An example is having three and 18 jobs of expected runtimes 6x 10ms, 6x 200ms, 6x 10ms.
+
+Chunking this joblist across three threads would mean that two threads finish in \~60ms, while the last takes \~1200ms, the threading operation would take \~1200ms in total... very slow considering a that 1320ms / 3 threads = 440ms / thread.
+
+By graining the jobs into the 18 jobs we see instead, every thread takes the jobs dynamically, and in this case it is likely that every thread finishes 4 fast jobs and 2 slow jobs, 440ms / thread.
+
+##### Key Lines
+
+```cpp
+    // void f(int begin, int end);
+    std::atomic<int> next = 0;
+    auto worker = [&]() {
+        while (true) {
+            int job_id = next++;
+            if (job_id > n_jobs) return;
+            f(jobs[job_id], jobs[job_id+1]);
+        }
+    };
+
+    std::vector<std::thread> threads;
+    for (int t = 0; t < num_threads; ++t)
+        threads.emplace_back(worker);
+
+    for (auto& t : threads) t.join();
+```
+
+Lastly, this lesson teaches when to use grains and when not to. For some tasks, each unit of work is roughly as easy. For some tasks each unit of work is too small to return any improvements by dynamically scheduling the work between the threads. This was the case of the histogram.
+
+However, for the rendering, graining did show improvement, as the black columns took considerable more work than other columns.
+
+### 6. Building The Thread Pool
