@@ -13,10 +13,7 @@ The idea is to make a parallelized fractal renderer – a project which will en
 
 >>> open fractal.pgm // opens the outputted mandelbrot rendering
 ```
-```
 
-
-```
 
 ## Seven Stages
 
