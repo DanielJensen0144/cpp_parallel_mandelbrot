@@ -8,10 +8,30 @@ The idea is to make a parallelized fractal renderer – a project which will en
 
 ## Usage
 ```
+// compile files
+>>> make
+>>> ...
+    ...
+    ...
+
+
+// render static image
 >>> ./fractal
 >>> serial 440.90 ms
 
->>> open fractal.pgm // opens the outputted mandelbrot rendering
+>>> open fractal.pgm
+
+
+// render video zooming in
+>>> ./zoom
+>>> 500 frames in 26.5949 s
+
+>>> ./make_video.sh [then pres 'y' for yes if prompted]
+>>> ...
+    ...
+    ...
+
+>>> open zoom.mp4
 ```
 
 
@@ -172,4 +192,26 @@ This section produces files `mailbox.cpp`, `pool.cpp`, `pool.hpp`, `test_pool.cp
 
 
 ### 7. Rendering The Zoom Animation
+In this final section, we are introduced the `std::future<>` object and `std::packaged_task<>` object, which are methods to asynchronously invoke tasks as well as get their returns.
 
+##### Key Lines
+
+```cpp
+    {
+        ThreadPool pool(10);
+
+        for (int f = 0; f < frames; ++f) {
+            for (int h = 0; h < H/8; ++h) // assume H divisible by 8
+                pool.submit([&iters, v, f] { render_rows(iters, v, h*8, (h+1)*8); });
+            pool.submit([&iters, f] { save_frame(f, iters); });
+        }
+    }
+```
+
+In the end, you implement the `ThreadPool` object to parallelize the rendering and writing of frames to ultimately produce the fractal zooming animation `zoom.mp4` in the end.
+
+This lesson produces files `future.cpp`, `zoom.cpp`, `zoom.mp4`, `./make_video.sh`.
+
+
+## The end.
+Feel free to implement this project too, or to share your own `/learn-by-building` projects.

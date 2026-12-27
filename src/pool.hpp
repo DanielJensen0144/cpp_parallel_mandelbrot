@@ -5,12 +5,13 @@
 #include <queue>
 #include <thread>
 #include <vector>
+#include <future>
 
 class ThreadPool {
 public:
     explicit ThreadPool(int num_threads);
     ~ThreadPool();
-    void submit(std::function<void()> job);
+    std::future<void> submit(std::function<void()> job);
 
 private:
     void worker_loop_();

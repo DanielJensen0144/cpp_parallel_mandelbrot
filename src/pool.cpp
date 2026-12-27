@@ -4,6 +4,8 @@
 #include <queue>
 #include <thread>
 #include <vector>
+#include <future>
+#include <memory>
 #include "pool.hpp"
 
 ThreadPool::ThreadPool(int num_threads) {
@@ -18,12 +20,19 @@ ThreadPool::~ThreadPool() {
     cv.notify_all();
     for (auto& w : workers) w.join();
 }
-void ThreadPool::submit(std::function<void()> job) {
+
+// submit returns before the worker runs the job,
+// so to copy/reference something that the worker
+// can use, you must use a shared pointer.
+std::future<void> ThreadPool::submit(std::function<void()> job) {
+    auto task = std::make_shared<std::packaged_task<void()>>(std::move(job));
+    std::future<void> task_future = task->get_future();
     {
         std::lock_guard lock(m);
-        jobs.push(job);
+        jobs.push([task] { (*task)(); });
     }
     cv.notify_one();
+   return task_future;
 }
 
 void ThreadPool::worker_loop_() {
