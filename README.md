@@ -76,6 +76,8 @@ int get_iter(int px, int py) {
 
 This section also served the secondary purpose of introducing me to a *constant expression*, in which I finally learned the true value of `const`s and `constexpr`s, i.e., that they are expressions used for *compile-time programming*.
 
+![Mandelbrot fractal](src/fractal.png)
+
 ### 3. Color The Histogram
 This section starts out by teaching about the *data race* between threads in `race.cpp`. Then solves it by introducing the `std::mutex` and `std::lock_guard` data types, which act as a key and locks respectively.
 
@@ -211,6 +213,10 @@ In this final section, we are introduced the `std::future<>` object and `std::pa
 In the end, you implement the `ThreadPool` object to parallelize the rendering and writing of frames to ultimately produce the fractal zooming animation `zoom.mp4` in the end.
 
 This lesson produces files `future.cpp`, `zoom.cpp`, `zoom.mp4`, `./make_video.sh`.
+
+[![Mandelbrot zoom animation](src/zoom.gif)](src/zoom.mp4)
+
+*Sped-up preview (2x) of the first 12 seconds; click for the full video.*
 
 
 ## The end.
