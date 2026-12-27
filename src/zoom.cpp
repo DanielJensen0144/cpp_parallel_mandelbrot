@@ -7,7 +7,7 @@
 #include <vector>
 #include "pool.hpp"
 
-constexpr int W = 600, H = 400, MAX_ITER = 5000, FRAMES = 500;
+constexpr int W = 2560, H = 1664, MAX_ITER = 5000, FRAMES = 1200, NUM_WORKERS = 8;
 
 struct View { double cx, cy, width; };      // center of image and how wide it is
 
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
 
     auto start = std::chrono::steady_clock::now();
     {
-        ThreadPool pool(10);
+        ThreadPool pool(NUM_WORKERS);
 
         for (int f = 0; f < frames; ++f) {
             View v{-0.743643887037158704752, 0.131825904205311970493, 3.0 * std::pow(0.975, f)};

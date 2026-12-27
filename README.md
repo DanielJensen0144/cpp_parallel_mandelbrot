@@ -216,7 +216,7 @@ This lesson produces files `future.cpp`, `zoom.cpp`, `zoom.mp4`, `./make_video.s
 
 [![Mandelbrot zoom animation](src/zoom.gif)](src/zoom.mp4)
 
-*Sped-up preview (2x) of the first 12 seconds; click for the full video.*
+*Sped-up preview (2x); click for the full video.*
 
 
 ## The end.
