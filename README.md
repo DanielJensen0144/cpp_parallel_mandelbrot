@@ -73,4 +73,40 @@ This section starts out by teaching about the *data race* between threads in `ra
     }
 ```
 
-This is where I'm currently at, stay tuned for next commit tomorrow.
+For the main exercise of this section, I implemented a histogram using serial counting and parallel counting in three ways:
+
+- sharing, without locks
+- sharing, with locks
+- non-sharing
+
+I also learned that I had made a mistake in my implementation of `parallel_chunks()` when calculating the chunk partition.
+
+### Key Lines
+
+```cpp
+std::vector<int> sum_cols(const std::vector<std::vector<int>>& matrix) {
+    int height = matrix.size(), length = matrix[0].size();
+    std::vector<int> sums(length);
+
+    for (int h = 0; h < height; ++h)
+        for (int l = 0; l < length; ++l) sums[l] += matrix[h][l];
+
+    return sums;
+}
+
+...
+
+std::vector<std::vector<int>> hists(num_threads, std::vector<int>(MAX_ITER+1));
+
+std::function<void(int, int, int)> work = [&](int begin, int end, int t) {
+    for (int i = begin; i < end; ++i) {
+        ++hists[t][i];
+    }
+}
+
+std::vector<int> hist = sum_cols(hists);
+```
+
+
+### 4. Optimizing the counter
+

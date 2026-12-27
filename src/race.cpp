@@ -27,5 +27,5 @@ int main() {
     }
     for (auto& t : threads) t.join();
 
-    std::cout << "got " << multiples << ", expected " << (N+2) / 3 << "\n";
+    std::cout << "got " << multiples << ", expected " << N/3 << "\n";
 }
