@@ -1,7 +1,7 @@
 CC = g++
 CFLAGS = -std=c++20 -Wall -Wextra -pthread -O2
 
-all: threads test_parallel_chunks fractal race atomic tickets
+all: threads test_parallel_chunks fractal race atomic tickets mailbox test_pool
 
 threads: threads.cpp
 	$(CC) $(CFLAGS) -o threads threads.cpp
@@ -21,5 +21,11 @@ atomic: atomic.cpp
 tickets: tickets.cpp
 	$(CC) $(CFLAGS) -o tickets tickets.cpp
 
+mailbox: mailbox.cpp
+	$(CC) $(CFLAGS) -o mailbox mailbox.cpp
+
+test_pool: test_pool.cpp pool.cpp pool.hpp
+	$(CC) $(CFLAGS) -o test_pool test_pool.cpp pool.cpp
+
 clean:
-	rm -rf *.dSYM test threads test_parallel_chunks fractal race atomic tickets
+	rm -rf *.dSYM test threads test_parallel_chunks fractal race atomic tickets mailbox test_pool

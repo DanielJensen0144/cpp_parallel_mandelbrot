@@ -56,7 +56,7 @@ void parallel_dynamic(int n, int num_threads, int grain, const std::function<voi
     auto worker = [&]() {
         while (true) {
             int job_id = next++;
-            if (job_id > n_jobs) return;
+            if (job_id >= n_jobs) return;
             f(jobs[job_id], jobs[job_id+1]);
         }
     };

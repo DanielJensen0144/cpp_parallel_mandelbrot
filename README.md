@@ -78,7 +78,6 @@ For the main exercise of this section, I implemented a histogram using serial co
 I also learned that I had made a mistake in my implementation of `parallel_chunks()` when calculating the chunk partition.
 
 
-
 ### 4. Optimizing The Counter
 In this section, I learned about different ways of parallelizing the histogram count. The way I did this was by exploring four (technically five) different ways of computing the histogram:
 
@@ -111,6 +110,7 @@ std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
 
 This was by far the fastest version, as I had expected.
 
+
 ### 5. Balancing The Load
 This section explores *dynamic thread scheduling*, which is a technique to balance the load of each thread.
 
@@ -128,7 +128,7 @@ By graining the jobs into the 18 jobs we see instead, every thread takes the job
     auto worker = [&]() {
         while (true) {
             int job_id = next++;
-            if (job_id > n_jobs) return;
+            if (job_id >= n_jobs) return;
             f(jobs[job_id], jobs[job_id+1]);
         }
     };
@@ -144,4 +144,32 @@ Lastly, this lesson teaches when to use grains and when not to. For some tasks, 
 
 However, for the rendering, graining did show improvement, as the black columns took considerable more work than other columns.
 
+
 ### 6. Building The Thread Pool
+This section is as it sounds. We build the thread pool – a pool of ready workers who take on jobs in a queue until all jobs are done, then return to an idle state and close.
+
+This section also gave me some practice implementing classes.
+
+##### Key Lines
+
+```cpp
+void ThreadPool::worker_loop_() {
+    while (true) {
+        std::unique_lock lock(m);
+        cv.wait(lock, [this] { return !jobs.empty() || stopping; });
+        if (jobs.empty()) return;
+        std::function<void()> job = std::move(jobs.front());
+        jobs.pop();
+        lock.unlock();
+        job();
+    }
+}
+```
+
+I also learned a bit more about locks, as well as learning about condition variables and scope.
+
+This section produces files `mailbox.cpp`, `pool.cpp`, `pool.hpp`, `test_pool.cpp`.
+
+
+### 7. Rendering The Zoom Animation
+
