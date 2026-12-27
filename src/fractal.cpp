@@ -3,59 +3,13 @@
 #include <chrono>
 #include <functional>
 #include <string>
-#include <thread>
 #include <vector>
 #include <algorithm>
 #include <iomanip>
+#include "parallel.hpp"
 
 // constant expressions (evaluated at compile-time)
 constexpr int W = 1200, H = 800, MAX_ITER = 1000, NUM_THREADS = 4;
-
-// Parallelizes work into chunks that each thread can compute
-void parallel_chunks(int n, int num_threads, const std::function<void(int, int, int)>& f) {
-
-    // in special case
-    if (n == 0) return;
-    if (n < num_threads) num_threads = n;
-
-    // partition range
-    int divisor = n / num_threads;
-    int remainder = n % num_threads;
-    std::vector<int> chunk_sizes(num_threads, 0);
-
-    for (int t = 0; t < num_threads; ++t) {
-        if (remainder > 0) {
-            ++chunk_sizes[t];
-            --remainder;
-        }
-        chunk_sizes[t] += divisor;
-    }
-
-    std::vector<int> chunk_partition(num_threads+1, 0);
-    for (int t = 0; t < num_threads; ++t)
-        chunk_partition[t+1] = chunk_partition[t] + chunk_sizes[t];
-
-    // assign threads with f(n_begin, n_end)
-    std::vector<std::thread> threads;
-    for (int t = 0; t < num_threads; ++t)
-        threads.emplace_back(std::ref(f), chunk_partition[t], chunk_partition[t+1], t);
-
-    for (auto& t : threads)
-        t.join();
-}
-
-std::vector<int> sum_cols(const std::vector<std::vector<int>>& matrix) {
-    int height = matrix.size(), length = matrix[0].size();
-    std::vector<int> sums(length);
-
-    for (int h = 0; h < height; ++h) {
-        for (int l = 0; l < length; ++l) {
-            sums[l] += matrix[h][l]; // good locality?
-        }
-    }
-
-    return sums;
-}
 
 // How many steps until this pixel's point "escapes"? MAX_ITER means never.
 int escape_time(int px, int py) {
@@ -80,21 +34,50 @@ std::vector<int> serial_hist(const std::vector<int>& serial) {
     return hist;
 }
 
-// stop sharing hist
-std::vector<int> parallel_hist(const std::vector<int>& serial, int num_threads) {
-    std::vector<std::vector<int>> hists(num_threads, std::vector<int>(MAX_ITER+1, 0));
+std::vector<int> mutex_hist(const std::vector<int>& serial, int num_threads) {
+    std::vector<int> hist(MAX_ITER+1);
+    std::mutex m;
 
-    std::function<void(int, int, int)> work = [&](int begin, int end, int t) {
-        for (int i = begin; i < end; ++i)
-            ++hists[t][serial[i]];
+    std::function<void(int, int)> work = [&](int begin, int end) {
+        for (int i = begin; i < end; ++i) {
+            std::lock_guard lock(m);
+            ++hist[serial[i]];
+        }
     };
 
     parallel_chunks(W*H, num_threads, work);
-    std::vector<int> hist = sum_cols(hists);
-
     return hist;
 }
 
+std::vector<int> atomic_hist(const std::vector<int>& serial, int num_threads) {
+    std::vector<std::atomic<int>> hist(MAX_ITER+1);
+
+    std::function<void(int, int)> work = [&](int begin, int end) {
+        for (int i = begin; i < end; ++i)
+            ++hist[serial[i]];
+    };
+
+    parallel_chunks(W*H, num_threads, work);
+    return std::vector<int>(hist.begin(), hist.end());
+}
+
+std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
+    std::vector<std::atomic<int>> hist(MAX_ITER+1);
+
+    std::function<void(int, int)> work = [&](int begin, int end) {
+        std::vector<int> local(MAX_ITER+1);
+        for (int i = begin; i < end; ++i)
+            ++local[serial[i]];
+
+        for (int i = 0; i < MAX_ITER+1; ++i)
+            hist[i] += local[i];
+    };
+
+    parallel_chunks(W*H, num_threads, work);
+    return std::vector<int>(hist.begin(), hist.end());
+}
+
+// histogram shades the picture so it becomes a little nicer-looking
 void save_histogram_pgm(const std::string& path,
                         const std::vector<int>& iters,
                         const std::vector<int>& hist)
@@ -144,25 +127,36 @@ int main() {
     save_pgm("fractal.pgm", serial);
 
     // histogram
-    std::vector<int> shist, phist;
+    std::vector<int> shist, mhist, ahist, phist;
     double serial_ms = time_ms([&]() { shist = serial_hist(serial); });
-    double parallel_ms = time_ms([&]() { phist = parallel_hist(serial, NUM_THREADS); });
+    double mutex_ms = time_ms([&]() { mhist = mutex_hist(serial, NUM_THREADS); });
+    double atomic_ms = time_ms([&]() { ahist = atomic_hist(serial, NUM_THREADS); });
+    double merge_ms = time_ms([&]() { phist = merge_hist(serial, NUM_THREADS); });
 
     // serial (safe)
     std::cout << "Serial:   (time=" << serial_ms << "ms) ";
     for (int i = 1; i < 1001; i += 50) std::cout << shist[i] << ' ';
 
     // parallel (no lock, unsafe)
-    std::cout << "\nParallel: (time=" << parallel_ms << "ms) ";
+    std::cout << "\nMutex : (time=" << mutex_ms << "ms) ";
+    for (int i = 1; i < 1001; i += 50) std::cout << mhist[i] << ' ';
+
+    // parallel (no lock, unsafe)
+    std::cout << "\nAtomic: (time=" << atomic_ms << "ms) ";
+    for (int i = 1; i < 1001; i += 50) std::cout << ahist[i] << ' ';
+
+    // parallel (no lock, unsafe)
+    std::cout << "\nMerge : (time=" << merge_ms << "ms) ";
     for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
     std::cout << "\n\n";
 
+    std::cout << "Merge for different thread counts:\n";
     for (int num_threads=1; num_threads <= 64; num_threads*=2) {
-        parallel_ms = time_ms([&]() { phist = parallel_hist(serial, num_threads); });
-        std::cout << "Parallel (n=" << num_threads << "): (time=" << parallel_ms << "ms) ";
+        merge_ms = time_ms([&]() { phist = merge_hist(serial, num_threads); });
+        std::cout << "Merge (n=" << num_threads << "): (time=" << merge_ms << "ms) ";
         for (int i = 1; i < 1001; i += 50) std::cout << phist[i] << ' ';
         std::cout << '\n';
     }
 
-    // save_histogram_pgm();
+    save_histogram_pgm("histogram.pgm", serial, phist);
 }

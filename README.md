@@ -27,10 +27,10 @@ This section also serves as an intro to parallel computing, as you implement the
 ##### Key Lines
 
 ```cpp
-    std::vector<std::thread> threads;
-    threads.reserve(num_threads);
-    for (int i = 0; i < num_threads; ++i)
-        threads.emplace_back(std::ref(f), chunk_partition[i], chunk_partition[i+1]);
+std::vector<std::thread> threads;
+threads.reserve(num_threads);
+for (int i = 0; i < num_threads; ++i)
+    threads.emplace_back(std::ref(f), chunk_partition[i], chunk_partition[i+1]);
 ```
 
 ### 2. Render The Fractal
@@ -62,51 +62,54 @@ This section starts out by teaching about the *data race* between threads in `ra
 ### Key Lines
 
 ```cpp
-    int multiples = 0;
-    std::mutex m;
+int multiples = 0;
+std::mutex m;
 
-    ...
+...
 
-    if (i % 3 == 0) {
-        std::lock_guard(m); // Locks multiples in place
-        ++multiples;
-    }
+if (i % 3 == 0) {
+    std::lock_guard(m); // Locks multiples in place
+    ++multiples;
+}
 ```
 
-For the main exercise of this section, I implemented a histogram using serial counting and parallel counting in three ways:
-
-- sharing, without locks
-- sharing, with locks
-- non-sharing
+For the main exercise of this section, I implemented a histogram using serial counting and parallel counting with and without locks.
 
 I also learned that I had made a mistake in my implementation of `parallel_chunks()` when calculating the chunk partition.
+
+
+
+### 4. Optimizing The Counter
+In this section, I learned about different ways of parallelizing the histogram count. The way I did this was by exploring four (technically five) different ways of computing the histogram:
+
+- serial
+- mutex-sharing
+- atomic-sharing
+- non-sharing(mutex/atomic)
+
+This section also produces `fractal.cpp`, but this time I modulized `parallel_chunks()` into a `parallel.hpp` header file and an implementation `parallel.cpp`.
 
 ### Key Lines
 
 ```cpp
-std::vector<int> sum_cols(const std::vector<std::vector<int>>& matrix) {
-    int height = matrix.size(), length = matrix[0].size();
-    std::vector<int> sums(length);
+std::vector<int> merge_hist(const std::vector<int>& serial, int num_threads) {
+    std::vector<std::atomic<int>> hist(MAX_ITER+1);
 
-    for (int h = 0; h < height; ++h)
-        for (int l = 0; l < length; ++l) sums[l] += matrix[h][l];
+    std::function<void(int, int)> work = [&](int begin, int end) {
+        std::vector<int> local(MAX_ITER+1);
+        for (int i = begin; i < end; ++i)
+            ++local[serial[i]];
 
-    return sums;
+        for (int i = 0; i < MAX_ITER+1; ++i)
+            hist[i] += local[i];
+    };
+
+    parallel_chunks(W*H, num_threads, work);
+    return std::vector<int>(hist.begin(), hist.end());
 }
-
-...
-
-std::vector<std::vector<int>> hists(num_threads, std::vector<int>(MAX_ITER+1));
-
-std::function<void(int, int, int)> work = [&](int begin, int end, int t) {
-    for (int i = begin; i < end; ++i) {
-        ++hists[t][i];
-    }
-}
-
-std::vector<int> hist = sum_cols(hists);
 ```
 
+This was by far the fastest version, as I had expected.
 
-### 4. Optimizing the counter
+### 5. Balancing The Load
 

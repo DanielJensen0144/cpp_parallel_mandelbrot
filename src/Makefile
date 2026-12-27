@@ -1,21 +1,23 @@
 CC = g++
 CFLAGS = -std=c++20 -Wall -Wextra -pthread -O2
 
-all: threads test_parallel_chunks fractal race
+all: threads test_parallel_chunks fractal race atomic
 
 threads: threads.cpp
 	$(CC) $(CFLAGS) -o threads threads.cpp
 
-test_parallel_chunks: test_parallel_chunks.cpp
-	$(CC) $(CFLAGS) -o test_parallel_chunks test_parallel_chunks.cpp
+test_parallel_chunks: test_parallel_chunks.cpp parallel.cpp parallel.hpp
+	$(CC) $(CFLAGS) -o test_parallel_chunks test_parallel_chunks.cpp parallel.cpp
 
-fractal: fractal.cpp
-	$(CC) $(CFLAGS) -o fractal fractal.cpp
+fractal: fractal.cpp parallel.cpp parallel.hpp
+	$(CC) $(CFLAGS) -o fractal fractal.cpp parallel.cpp
 
 race: race.cpp
 	$(CC) $(CFLAGS) -o race race.cpp -fsanitize=thread
 
+atomic: atomic.cpp
+	$(CC) $(CFLAGS) -o atomic atomic.cpp
 
 
 clean:
-	rm -rf *.dSYM test threads test_parallel_chunks fractal race
+	rm -rf *.dSYM test threads test_parallel_chunks fractal race atomic
