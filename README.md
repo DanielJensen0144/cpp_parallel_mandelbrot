@@ -32,8 +32,6 @@ This section also serves as an intro to parallel computing, as you implement the
     for (int i = 0; i < num_threads; ++i)
         threads.emplace_back(std::ref(f), chunk_partition[i], chunk_partition[i+1]);
 ```
-```
-```
 
 ### 2. Render The Fractal
 In this section, I learned how to implement the Mandelbrot Fractal. First by learning a little about the mathematical update rule `z <- z^2 + c`, and then implementing it in `fractal.cpp`, timing how long it takes to produce the output file `fractal.pgm`.
